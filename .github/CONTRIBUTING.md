@@ -182,7 +182,7 @@ You will find the built documentation in `site`.
 
 If your change is interesting to end-users, there needs to be an entry in our `CHANGELOG.md`, so they can learn about it.
 
-- The changelog follows the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) standard.
+- The changelog follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) standard.
   Add the best-fitting section if it's missing for the current release.
   We use the following order: `Security`, `Removed`, `Deprecated`, `Added`, `Changed`, `Fixed`.
 
