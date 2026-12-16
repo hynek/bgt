@@ -1,7 +1,12 @@
 import threading
-
+from collections.abc import Iterable
 from contextlib import AbstractContextManager
-from typing import Protocol
+from typing import Protocol, TypeVar
+
+StreamYield = TypeVar("StreamYield")
+"""Generic for object type yielded by the stream"""
+Stream = Iterable[StreamYield]
+"""A stream is a generator that produces items of type [`StreamYield`]"""
 
 
 class Wakeup(Protocol):
@@ -185,5 +190,31 @@ class WorkFactory(Protocol):
 
         Returns:
             A context manager that produces the work callable.
+        """
+        ...
+
+
+class StreamFactory[StreamYield](Protocol):
+
+    def __call__(self, stop: threading.Event, /) -> Stream[StreamYield]:
+        """Creates a stream using the given stop event to interrupt the yielding process"""
+        ...
+
+
+class StreamDoWork[StreamYield](Protocol):
+    """
+    Callable signature for a stream service's work that consumes an item yielded by the stream.
+
+    The callable must only accept a single argument corresponding to the output from the stream.
+    Multiple objects must be collected in a container (such as a list) by the stream before yielding
+    and unpacked by the callable if needed.
+    """
+
+    def __call__(self, batch: StreamYield, /) -> None:
+        """
+        Perform one bounded work unit.
+
+        Unlike `DoWork.__call__` the callable for stream services does not return a result,
+        since the cadence for execution is determined by the stream yielding items.
         """
         ...
