@@ -430,7 +430,7 @@ class StreamService[StreamYield]:
         dowork: StreamDoWork[StreamYield],
         *,
         name: str,
-    ):
+    ) -> Self:
         """
         Validate arguments and build a service, ready to be supervised.
 
