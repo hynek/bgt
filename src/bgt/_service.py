@@ -19,8 +19,16 @@ from prometheus_client import Gauge
 
 from ._supervisor import Supervisor
 from .exceptions import SuppressedCrashError
-from .typing import DoAsyncWork, DoWork, Wakeup, WorkFactory
-
+from .typing import (
+    DoAsyncWork,
+    DoWork,
+    Stream,
+    StreamDoWork,
+    StreamFactory,
+    StreamYield,
+    Wakeup,
+    WorkFactory,
+)
 
 logger = structlog.stdlib.get_logger("bgt")
 
@@ -395,3 +403,105 @@ class SupervisedService:
         Stop on exit, whether or not the body raised.
         """
         self.stop()
+
+
+@attrs.define
+class StreamService[StreamYield]:
+    """
+    Loop for a background service that is fed by a stream.
+
+    Runs work units every time the stream yields an output,
+    with wakeups dictated by the stream yielding.
+
+    The underlying iterator/generator producing items must accept a stop event or a yield timeout to avoid causing deadlock.
+
+    Users must create it using [`build()`][bgt.StreamService.build].
+    """
+
+    _name: str = attrs.field(alias="name")
+    _stream_factory: StreamFactory[StreamYield] = attrs.field(alias="stream_factory")
+    _dowork: StreamDoWork[StreamYield] = attrs.field(alias="dowork")
+    has_completed_cycle: bool = attrs.field(init=False, default=False)
+
+    @classmethod
+    def build(
+        cls,
+        stream_factory: StreamFactory[StreamYield],
+        dowork: StreamDoWork[StreamYield],
+        *,
+        name: str,
+    ):
+        """
+        Validate arguments and build a service, ready to be supervised.
+
+        Hand the result to [`Supervisor.start()`][bgt.Supervisor.start], to
+        run it supervised in a background thread.
+
+        Args:
+            stream_factory:
+                See [`StreamFactory`][bgt.typing.StreamFactory] and
+                [Services](services.md).
+
+            dowork:
+                See [`StreamDoWork`][bgt.typing.StreamDoWork]
+
+            name:
+                Names the service in logs and metrics. Must not be empty.
+
+        Raises:
+            ValueError:
+                If *name* is invalid.
+        """
+
+        if not name:
+            msg = "name must not be empty"
+            raise ValueError(msg)
+
+        return cls(name=name, stream_factory=stream_factory, dowork=dowork)
+
+    def run(self, stop: threading.Event) -> None:
+        """
+        Run the loop.
+
+        Block until the stop event is set (a clean return) or something
+        breaks (an exception the supervisor restarts after).
+
+        **Must** set `has_completed_cycle` to `False` before any fallible work
+        and True once a full loop cycle has completed. This way the supervisor
+        can tell a crash after real progress (reset the backoff) from one that
+        never got going (grow backoff).
+
+        Args:
+            stop: Event that signals the loop to stop.
+        """
+        self.has_completed_cycle = False
+        # Create the series at 0 without clobbering an earlier stamp.
+        SERVICE_LAST_WORK_UNIT.labels(name=self._name)
+        log = logger.bind(func="service", name=self._name)
+        log.info("service.started")
+
+        stream = self._stream_factory(stop)
+        for batch in stream:
+            if stop.is_set():
+                break
+            self._dowork(batch)
+            self.has_completed_cycle = True
+
+        if not stop.is_set():
+            msg = "the stream suppressed the loop run's crash"
+            raise SuppressedCrashError(msg)
+
+        log.info("service.stopped")
+
+    def wake(self) -> None:
+        """
+        No-op as the stream accepts a stop event,
+        meaning either the stream exits itself or the event check in `run` will exit the loop.
+        """
+        ...
+
+    def close(self) -> None:
+        """
+        No-op as there are no resources to cleanup
+        """
+        ...
