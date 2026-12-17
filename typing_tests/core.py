@@ -1,7 +1,7 @@
 import itertools
 import threading
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from typing import assert_type
 
@@ -119,7 +119,7 @@ with SupervisedService.start(
     assert_type(plain_handle, SupervisedService)
 
 
-def noop_stream_dowork(batch: int):
+def noop_stream_dowork(batch: int) -> None:
     """Function-based stream callback"""
 
 
@@ -129,17 +129,19 @@ stream_work_func: StreamDoWork[int] = noop_stream_dowork
 class Callback:
     """Class-based stream callback"""
 
-    def __call__(self, batch: int):
+    def __call__(self, batch: int) -> None:
         pass
 
 
 stream_work_cls: StreamDoWork[int] = Callback()
 
 
-def counter(start: int = 0, step: int = 1):
+def counter(
+    start: int = 0, step: int = 1
+) -> Callable[[threading.Event], Iterable[int]]:
     """Function-based stream factory"""
 
-    def inner(stop: threading.Event):
+    def inner(stop: threading.Event) -> Iterable[int]:
         """Stream that counts until stop event is set"""
         for num in itertools.count(start, step):
             if stop.is_set():
