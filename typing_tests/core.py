@@ -1,18 +1,31 @@
+import itertools
 import threading
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from typing import assert_type
+
+import attrs
 
 from bgt import (
     IntervalOnlyWakeup,
     Service,
+    StreamService,
     SupervisedService,
     Supervisor,
     as_async_work_factory,
     as_work_factory,
 )
-from bgt.typing import DoAsyncWork, DoWork, Loop, Wakeup, WorkFactory
+from bgt.typing import (
+    DoAsyncWork,
+    DoWork,
+    Loop,
+    Stream,
+    StreamDoWork,
+    StreamFactory,
+    Wakeup,
+    WorkFactory,
+)
 
 
 def process_orders() -> bool:
@@ -104,3 +117,68 @@ with SupervisedService.start(
     make_work, name="stats", wakeup=IntervalOnlyWakeup()
 ) as plain_handle:
     assert_type(plain_handle, SupervisedService)
+
+
+def noop_stream_dowork(batch: int) -> None:
+    """Function-based stream callback"""
+
+
+stream_work_func: StreamDoWork[int] = noop_stream_dowork
+
+
+class Callback:
+    """Class-based stream callback"""
+
+    def __call__(self, batch: int) -> None:
+        pass
+
+
+stream_work_cls: StreamDoWork[int] = Callback()
+
+
+def counter(
+    start: int = 0, step: int = 1
+) -> Callable[[threading.Event], Iterable[int]]:
+    """Function-based stream factory"""
+
+    def inner(stop: threading.Event) -> Iterable[int]:
+        """Stream that counts until stop event is set"""
+        for num in itertools.count(start, step):
+            if stop.is_set():
+                break
+            yield num
+
+    return inner
+
+
+function_stream: StreamFactory[int] = counter()
+
+
+@attrs.define
+class Counter:
+    """Class-based stream factory"""
+
+    start: int = 0
+    step: int = 1
+
+    def __call__(self, stop: threading.Event) -> Stream[int]:
+        for num in itertools.count(self.start, self.step):
+            if stop.is_set():
+                break
+            yield num
+
+
+cls_stream: StreamFactory[int] = Counter()
+
+
+func_stream_svc: StreamService[int] = StreamService.build(
+    function_stream,
+    stream_work_func,
+    name="Function-based stream service",
+)
+
+cls_stream_svc: StreamService[int] = StreamService.build(
+    cls_stream,
+    stream_work_cls,
+    name="Class-based stream service",
+)

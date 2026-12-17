@@ -1,7 +1,14 @@
 import threading
 
+from collections.abc import Iterable
 from contextlib import AbstractContextManager
-from typing import Protocol
+from typing import Protocol, TypeVar
+
+
+StreamYield = TypeVar("StreamYield")
+"""Generic for object type yielded by the stream"""
+Stream = Iterable[StreamYield]
+"""A stream is a generator that produces items of type [`StreamYield`]"""
 
 
 class Wakeup(Protocol):
@@ -73,6 +80,9 @@ class Loop(Protocol):
 
         Block until the stop event is set (a clean return) or something
         breaks (an exception the supervisor restarts after).
+
+        A return while the stop event is not set breaks this contract. The
+        supervisor logs it and restarts the loop as after a crash.
 
         **Must** set `has_completed_cycle` to `False` before any fallible work
         and True once a full loop cycle has completed. This way the supervisor
@@ -170,8 +180,7 @@ class WorkFactory(Protocol):
     The context manager must not suppress the loop run's exception: the
     service raises
     [`SuppressedCrashError`][bgt.exceptions.SuppressedCrashError] when it
-    does, because the supervisor would otherwise mistake the crash for a clean
-    stop.
+    does, so the supervisor restarts the loop and the logs name the cause.
 
     [`as_work_factory`][bgt.as_work_factory] wraps a plain
     [`DoWork`][bgt.typing.DoWork] callable that needs no setup or cleanup.
@@ -185,5 +194,30 @@ class WorkFactory(Protocol):
 
         Returns:
             A context manager that produces the work callable.
+        """
+        ...
+
+
+class StreamFactory[StreamYield](Protocol):
+    def __call__(self, stop: threading.Event, /) -> Stream[StreamYield]:
+        """Creates a stream using the given stop event to interrupt the yielding process"""
+        ...
+
+
+class StreamDoWork[StreamYield](Protocol):
+    """
+    Callable signature for a stream service's work that consumes an item yielded by the stream.
+
+    The callable must only accept a single argument corresponding to the output from the stream.
+    Multiple objects must be collected in a container (such as a list) by the stream before yielding
+    and unpacked by the callable if needed.
+    """
+
+    def __call__(self, batch: StreamYield, /) -> None:
+        """
+        Perform one bounded work unit.
+
+        Unlike `DoWork.__call__` the callable for stream services does not return a result,
+        since the cadence for execution is determined by the stream yielding items.
         """
         ...
