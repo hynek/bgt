@@ -12,3 +12,5 @@ icon: material/api
         - DoWork
         - DoAsyncWork
         - WorkFactory
+        - StreamFactory
+        - StreamDoWork
