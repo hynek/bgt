@@ -757,7 +757,7 @@ class TestStreamService:
             """
             gen = items(stop)
             streams.append(gen)
-            return gen
+            yield from gen
 
         service = StreamService.build(stream, noop_stream_work, name="stream-stop")
         with structlog.testing.capture_logs() as logs:
