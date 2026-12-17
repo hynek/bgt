@@ -706,7 +706,6 @@ def noop_stream(stop: threading.Event):
 
 def noop_stream_work(item: object):
     """Do nothing"""
-    pass
 
 
 class TestStreamService:
@@ -864,7 +863,7 @@ class TestStreamService:
         runs = []
         restarted = threading.Event()
 
-        def stream(stop: threading.Event):
+        def stream(stop):
             """
             End at once on the first run, then signal and block until the
             stop.

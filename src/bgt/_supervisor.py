@@ -154,7 +154,6 @@ class Supervisor:
                         )
                         break
 
-                    crashed = True
                     log.exception("supervisor.loop_crashed")
                 else:
                     if self._stop_event.is_set():
