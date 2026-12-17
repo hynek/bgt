@@ -141,7 +141,6 @@ class Supervisor:
 
         try:
             while not self._stop_event.is_set():
-
                 try:
                     self._loop.run(self._stop_event)
                 except Exception:

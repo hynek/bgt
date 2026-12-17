@@ -714,7 +714,9 @@ class TestStreamService:
         A run starts without progress, and every yielded item marks progress
         and stamps the last-work-unit gauge.
         """
-        before = SERVICE_LAST_WORK_UNIT.labels(name="stream-items")._value.get()
+        before = SERVICE_LAST_WORK_UNIT.labels(
+            name="stream-items"
+        )._value.get()
         seen = []
 
         def stream(stop):
@@ -727,12 +729,17 @@ class TestStreamService:
             stop.set()
             yield
 
-        service = StreamService.build(stream, noop_stream_work, name="stream-items")
+        service = StreamService.build(
+            stream, noop_stream_work, name="stream-items"
+        )
         # Left over from an earlier run.
         service.has_completed_cycle = True
         service.run(threading.Event())
         assert [False, True] == seen
-        assert before < SERVICE_LAST_WORK_UNIT.labels(name="stream-items")._value.get()
+        assert (
+            before
+            < SERVICE_LAST_WORK_UNIT.labels(name="stream-items")._value.get()
+        )
 
     def test_a_stop_ends_the_run_and_closes_the_stream(self):
         """
@@ -758,7 +765,9 @@ class TestStreamService:
             streams.append(gen)
             yield from gen
 
-        service = StreamService.build(stream, noop_stream_work, name="stream-stop")
+        service = StreamService.build(
+            stream, noop_stream_work, name="stream-stop"
+        )
         with structlog.testing.capture_logs() as logs:
             service.run(threading.Event())
         assert [2, 3] == list(source)
@@ -772,7 +781,9 @@ class TestStreamService:
         A stream that ends on its own ends the run with a plain return and
         does not claim a stop. The supervisor reports and restarts it.
         """
-        service = StreamService.build(noop_stream, noop_stream_work, name="stream-ends")
+        service = StreamService.build(
+            noop_stream, noop_stream_work, name="stream-ends"
+        )
         with structlog.testing.capture_logs() as logs:
             service.run(threading.Event())
         assert not service.has_completed_cycle
@@ -791,7 +802,9 @@ class TestStreamService:
             yield
             raise RuntimeError("stream crashed")
 
-        service = StreamService.build(stream, noop_stream_work, name="stream-crash")
+        service = StreamService.build(
+            stream, noop_stream_work, name="stream-crash"
+        )
         with pytest.raises(RuntimeError, match="stream crashed"):
             service.run(threading.Event())
         assert service.has_completed_cycle

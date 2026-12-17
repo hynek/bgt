@@ -1,7 +1,9 @@
 import threading
+
 from collections.abc import Iterable
 from contextlib import AbstractContextManager
 from typing import Protocol, TypeVar
+
 
 StreamYield = TypeVar("StreamYield")
 """Generic for object type yielded by the stream"""
@@ -197,7 +199,6 @@ class WorkFactory(Protocol):
 
 
 class StreamFactory[StreamYield](Protocol):
-
     def __call__(self, stop: threading.Event, /) -> Stream[StreamYield]:
         """Creates a stream using the given stop event to interrupt the yielding process"""
         ...

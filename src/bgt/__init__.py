@@ -8,12 +8,13 @@ from ._service import (
 )
 from ._supervisor import Supervisor
 
+
 __all__ = [
     "IntervalOnlyWakeup",
     "Service",
+    "StreamService",
     "SupervisedService",
     "Supervisor",
     "as_async_work_factory",
     "as_work_factory",
-    "StreamService",
 ]

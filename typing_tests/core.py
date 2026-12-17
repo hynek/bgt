@@ -121,7 +121,6 @@ with SupervisedService.start(
 
 def noop_stream_dowork(batch: int):
     """Function-based stream callback"""
-    pass
 
 
 stream_work_func: StreamDoWork[int] = noop_stream_dowork

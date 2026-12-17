@@ -23,13 +23,12 @@ from .typing import (
     DoAsyncWork,
     DoWork,
     Loop,
-    Stream,
     StreamDoWork,
     StreamFactory,
-    StreamYield,
     Wakeup,
     WorkFactory,
 )
+
 
 logger = structlog.stdlib.get_logger("bgt")
 
@@ -515,7 +514,9 @@ class StreamService[T]:
                 break
             self._dowork(batch)
             self.has_completed_cycle = True
-            SERVICE_LAST_WORK_UNIT.labels(name=self._name).set_to_current_time()
+            SERVICE_LAST_WORK_UNIT.labels(
+                name=self._name
+            ).set_to_current_time()
 
         if stop.is_set():
             log.info("service.stopped")
@@ -525,10 +526,8 @@ class StreamService[T]:
         No-op as the stream accepts a stop event,
         meaning either the stream exits itself or the event check in `run` will exit the loop.
         """
-        ...
 
     def close(self) -> None:
         """
         Release nothing: each stream cleans up when its loop run ends.
         """
-        ...
