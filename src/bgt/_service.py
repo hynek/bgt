@@ -22,6 +22,7 @@ from .exceptions import SuppressedCrashError
 from .typing import (
     DoAsyncWork,
     DoWork,
+    Loop,
     Stream,
     StreamDoWork,
     StreamFactory,
@@ -329,13 +330,14 @@ class SupervisedService:
     """
     Handle for a service that runs under supervision.
 
-    Construct via [`start()`][bgt.SupervisedService.start].
+    Construct via [`start()`][bgt.SupervisedService.start] or
+    [`start_stream()`][bgt.SupervisedService.start_stream].
 
     !!! info "See also"
         [Supervised Service Loops](services.md)
     """
 
-    _service: Service = attrs.field(alias="service")
+    _service: Loop = attrs.field(alias="service")
     _supervisor: Supervisor = attrs.field(alias="supervisor")
 
     @classmethod
@@ -365,6 +367,36 @@ class SupervisedService:
             interval=interval,
         )
 
+        return cls(
+            service=service,
+            supervisor=Supervisor.start(
+                service, name=name, initial_backoff=initial_backoff
+            ),
+        )
+
+    @classmethod
+    def start_stream[T](
+        cls,
+        factory: StreamFactory[T],
+        dowork: StreamDoWork[T],
+        *,
+        name: str,
+        initial_backoff: float = 0.1,
+    ) -> Self:
+        """
+        Build a stream service for *stream* and start running it under a
+        [`Supervisor`][bgt.Supervisor].
+
+        *name* names the service, the supervisor, its thread, and the restart
+        metric's label.
+
+        See [`StreamService.build()`][bgt.StreamService.build] for the
+        service arguments and [`Supervisor.start()`][bgt.Supervisor.start]
+        for *initial_backoff*.
+
+        !!! version-added "Added in 26.4.0"
+        """
+        service = StreamService.build(factory, dowork, name=name)
         return cls(
             service=service,
             supervisor=Supervisor.start(
@@ -406,7 +438,7 @@ class SupervisedService:
 
 
 @attrs.define
-class StreamService[StreamYield]:
+class StreamService[T]:
     """
     Loop for a background service that is fed by a stream.
 
@@ -419,15 +451,15 @@ class StreamService[StreamYield]:
     """
 
     _name: str = attrs.field(alias="name")
-    _stream_factory: StreamFactory[StreamYield] = attrs.field(alias="stream_factory")
-    _dowork: StreamDoWork[StreamYield] = attrs.field(alias="dowork")
+    _stream_factory: StreamFactory[T] = attrs.field(alias="stream_factory")
+    _dowork: StreamDoWork[T] = attrs.field(alias="dowork")
     has_completed_cycle: bool = attrs.field(init=False, default=False)
 
     @classmethod
     def build(
         cls,
-        stream_factory: StreamFactory[StreamYield],
-        dowork: StreamDoWork[StreamYield],
+        stream_factory: StreamFactory[T],
+        dowork: StreamDoWork[T],
         *,
         name: str,
     ) -> Self:
@@ -461,18 +493,15 @@ class StreamService[StreamYield]:
 
     def run(self, stop: threading.Event) -> None:
         """
-        Run the loop.
+        Run the stream until it ends or *stop* is set.
 
-        Block until the stop event is set (a clean return) or something
-        breaks (an exception the supervisor restarts after).
-
-        **Must** set `has_completed_cycle` to `False` before any fallible work
-        and True once a full loop cycle has completed. This way the supervisor
-        can tell a crash after real progress (reset the backoff) from one that
-        never got going (grow backoff).
+        Any failure propagates. A stream that ends while *stop* is not set
+        ends the loop run with a plain return, which the supervisor restarts
+        like a crash.
 
         Args:
-            stop: Event that signals the loop to stop.
+            stop:
+                The event the loop exits on. The stream gets it too.
         """
         self.has_completed_cycle = False
         # Create the series at 0 without clobbering an earlier stamp.
@@ -486,12 +515,10 @@ class StreamService[StreamYield]:
                 break
             self._dowork(batch)
             self.has_completed_cycle = True
+            SERVICE_LAST_WORK_UNIT.labels(name=self._name).set_to_current_time()
 
-        if not stop.is_set():
-            msg = "the stream suppressed the loop run's crash"
-            raise SuppressedCrashError(msg)
-
-        log.info("service.stopped")
+        if stop.is_set():
+            log.info("service.stopped")
 
     def wake(self) -> None:
         """
@@ -502,6 +529,6 @@ class StreamService[StreamYield]:
 
     def close(self) -> None:
         """
-        No-op as there are no resources to cleanup
+        Release nothing: each stream cleans up when its loop run ends.
         """
         ...

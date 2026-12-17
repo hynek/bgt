@@ -79,6 +79,9 @@ class Loop(Protocol):
         Block until the stop event is set (a clean return) or something
         breaks (an exception the supervisor restarts after).
 
+        A return while the stop event is not set breaks this contract. The
+        supervisor logs it and restarts the loop as after a crash.
+
         **Must** set `has_completed_cycle` to `False` before any fallible work
         and True once a full loop cycle has completed. This way the supervisor
         can tell a crash after real progress (reset the backoff) from one that
@@ -175,8 +178,7 @@ class WorkFactory(Protocol):
     The context manager must not suppress the loop run's exception: the
     service raises
     [`SuppressedCrashError`][bgt.exceptions.SuppressedCrashError] when it
-    does, because the supervisor would otherwise mistake the crash for a clean
-    stop.
+    does, so the supervisor restarts the loop and the logs name the cause.
 
     [`as_work_factory`][bgt.as_work_factory] wraps a plain
     [`DoWork`][bgt.typing.DoWork] callable that needs no setup or cleanup.
